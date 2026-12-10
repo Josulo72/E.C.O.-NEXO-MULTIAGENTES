@@ -244,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
 
             self.send(200, bundle(WEB.parent), "application/zip")
         elif self.path == "/api/team":
-            result = {"team": settings_store.get_team(), "supportsAttachments": True}
+            result = {"team": settings_store.get_team(), "supportsAttachments": True, "credentialStatus": settings_store.credential_status()}
             if picker := getattr(self.server, "folder_picker", None):
                 result.update(localDesktop=True, selectedFolder=picker.selected)
             self.json(200, result)
@@ -300,6 +300,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.path == "/api/session/logout":
                 self.json(200, {"ok": True}, cookie=self.browser_cookie(clear=True))
+                return
+            if self.path == "/api/credentials":
+                settings_store.save_credentials(data)
+                self.json(200, {"credentialStatus": settings_store.credential_status()})
                 return
             if self.path == "/api/team":
                 settings_store.save_team(data)

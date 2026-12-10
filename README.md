@@ -8,7 +8,7 @@ Yo quería abrir una web, elegir una carpeta de mi PC y decirle al equipo «este
 
 E.C.O.-NEXO es mi consola multiagente. La tele grande es el orquestador. Las otras tres son los trabajadores. Y la radio de la derecha es donde yo escribo el encargo y veo qué está pasando. Este es el programa que te llevas al descargarlo.
 
-**[Descargar el ZIP](https://github.com/Josulo72/E.C.O.-NEXO-MULTIAGENTES/releases/download/v3.0.1/E.C.O.-NEXO-v3.0.1.zip)** · **[Ir directamente a la instalación](#cómo-arrancarlo)**
+**[Descargar el ZIP](https://github.com/Josulo72/E.C.O.-NEXO-MULTIAGENTES/releases/download/v3.0.2/E.C.O.-NEXO-v3.0.2.zip)** · **[Ir directamente a la instalación](#cómo-arrancarlo)**
 
 ## Dónde la cagamos y cómo lo fuimos arreglando
 
@@ -24,7 +24,13 @@ E.C.O.-NEXO es mi consola multiagente. La tele grande es el orquestador. Las otr
 
 Hay una prueba pequeña que explica mejor lo que yo pedía que cualquier lista de funciones. Una función tiene que devolver `2`. El trabajador entrega una versión que devuelve `1`. El revisor la devuelve, el trabajador la corrige, se repiten las comprobaciones y el archivo termina devolviendo `2`. Entre una entrega y la siguiente nadie tiene que pulsar «continúa».
 
-Puedes repetirla desde la carpeta del programa. Los agentes y el ejecutor de pruebas están simulados en este ejemplo. El encargo sí pasa por el motor y el archivo sí cambia dentro de una carpeta temporal. No gasta cuota.
+Desde la carpeta del programa puedes probar primero la recuperación de un trabajador con Python y sin claves. La prueba simula el fallo, activa la reserva, devuelve una entrega para corregirla y comprueba los archivos finales en una carpeta temporal.
+
+```bash
+python -m unittest test_team_offline.Tests.test_failed_writer_replaced_before_review
+```
+
+Para repetir también el ejemplo del valor `1` que pasa a `2`, necesitas Node.js con npm y `pytest` en el mismo Python que ejecuta la prueba. Los proveedores están simulados y las comprobaciones Python y npm se ejecutan sobre el proyecto de ejemplo. Ninguna de las dos pruebas gasta cuota.
 
 ```bash
 python -m unittest test_team_e2e.EndToEnd.test_automatic_roles_finish_without_approval
@@ -46,7 +52,7 @@ Se abre el navegador. Deja abierta la terminal mientras trabajas. En macOS y Lin
 
 ### Qué probaría yo la primera vez
 
-1. Entra en **Equipo** y conecta un proveedor tuyo. Si usas OpenRouter, puedes empezar con tu clave y `openrouter/free`. Si ya usas Codex o Claude Code en ese ordenador, puedes aprovechar tu sesión. La descarga no lleva mis claves ni mis encargos.
+1. Entra en **Equipo → Claves API y conexiones**, introduce tu clave y pulsa **Guardar claves**. Cuando aparezca **Guardada**, elige el proveedor del equipo y pulsa **Guardar equipo**. Si usas OpenRouter, puedes empezar con tu clave y `openrouter/free`. Si ya usas Codex o Claude Code en ese ordenador, puedes aprovechar tu sesión. La descarga no lleva mis claves ni mis encargos.
 2. Deja disponible el orquestador y un trabajador. Para un encargo con cambios, deja también un puesto disponible para revisar. Pulsa el dial y elige una carpeta pequeña que conozcas bien.
 3. Pídele algo que puedas comprobar tú mismo. Por ejemplo: «Lee este proyecto y explícame por dónde empieza el programa». Si tienes unas instrucciones en `.md` o `.txt`, engánchalas con el clip y pulsa **Iniciar encargo**. En **Plan** verás el reparto. En **Ejecución**, qué hizo el equipo.
 

@@ -186,6 +186,40 @@ def credential(engine):
     return os.environ.get(key, "").strip()
 
 
+def credential_status():
+    with closing(connect()) as db:
+        stored = {row[0] for row in db.execute("SELECT name FROM settings")}
+    return {
+        engine: "saved" if name in stored else "environment" if os.environ.get(name, "").strip() else "empty"
+        for engine, name in KEYS.items()
+    }
+
+
+def encrypted_credentials(updates):
+    if not isinstance(updates, dict) or any(
+        k not in KEYS
+        or not isinstance(v, str)
+        or not 1 <= len(v) <= 8192
+        or not v.isascii()
+        or not all(33 <= ord(c) <= 126 for c in v)
+        for k, v in updates.items()
+    ):
+        raise ValueError("Credencial no válida.")
+    if updates and _cipher is None:
+        raise ValueError(
+            "Configura la contraseña del panel antes de guardar credenciales."
+        )
+    return [(KEYS[k], _cipher.encrypt(v.encode("ascii")).decode("ascii")) for k, v in updates.items()]
+
+
+def save_credentials(updates):
+    rows = encrypted_credentials(updates)
+    if not rows:
+        raise ValueError("Introduce al menos una clave.")
+    with closing(connect()) as db, db:
+        db.executemany("INSERT OR REPLACE INTO settings VALUES (?,?)", rows)
+
+
 def save_team(payload):
     if (
         not isinstance(payload, dict)
@@ -219,20 +253,7 @@ def save_team(payload):
         if slot and agent.get("autoWake") is False:
             normalized["autoWake"] = False
         team.append(normalized)
-    updates = payload.get("credentials", {})
-    if not isinstance(updates, dict) or any(
-        k not in KEYS
-        or not isinstance(v, str)
-        or not 1 <= len(v) <= 8192
-        or not v.isascii()
-        or not all(33 <= ord(c) <= 126 for c in v)
-        for k, v in updates.items()
-    ):
-        raise ValueError("Credencial no válida.")
-    if updates and _cipher is None:
-        raise ValueError(
-            "Configura la contraseña del panel antes de guardar credenciales."
-        )
+    updates = encrypted_credentials(payload.get("credentials", {}))
     with closing(connect()) as db, db:
         if payload.get("onlyIfEmpty") is True:
             if updates:
@@ -246,8 +267,5 @@ def save_team(payload):
             )
         db.executemany(
             "INSERT OR REPLACE INTO settings VALUES (?,?)",
-            [
-                (KEYS[k], _cipher.encrypt(v.encode("ascii")).decode("ascii"))
-                for k, v in updates.items()
-            ],
+            updates,
         )

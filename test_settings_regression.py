@@ -96,6 +96,9 @@ class Checks(unittest.TestCase):
         store.configure_cipher(PASS)
         with server() as port:
             status, _, data = request(port, "/api/team", cookie=cookie)
+            flags = data.pop("credentialStatus")
+            self.assertEqual(flags["claude"], "saved")
+            self.assertEqual(flags["openrouter"], "environment")
             self.assertEqual(
                 (status, data), (200, {"team": TEAM, "supportsAttachments": True})
             )
@@ -104,6 +107,27 @@ class Checks(unittest.TestCase):
         self.assertNotIn(
             b"demo-subscription", (store.data_dir() / "settings.sqlite3").read_bytes()
         )
+
+    def test_save_key_before_configuring_team_and_restart(self):
+        dummy = "offline-demo-key"
+        with server() as port:
+            self.assertEqual(request(port, "/api/credentials", {"deepseek": dummy})[0], 401)
+            _, headers, _ = request(port, "/api/session", {"password": PASS})
+            cookie = headers["Set-Cookie"].split(";")[0]
+            status, _, reply = request(port, "/api/credentials", {"deepseek": dummy}, cookie)
+            self.assertEqual(status, 200)
+            self.assertEqual(reply["credentialStatus"]["deepseek"], "saved")
+            self.assertNotIn(dummy, str(reply))
+            self.assertEqual(request(port, "/api/credentials", {}, cookie)[0], 400)
+        store.configure_cipher(PASS)
+        with server() as port:
+            status, _, reply = request(port, "/api/team", cookie=cookie)
+            self.assertEqual(status, 200)
+            self.assertIsNone(reply["team"])
+            self.assertEqual(reply["credentialStatus"]["deepseek"], "saved")
+            self.assertEqual(store.credential("deepseek"), dummy)
+            self.assertEqual(store.credential("openrouter"), "existing-router")
+            self.assertNotIn(dummy.encode(), (store.data_dir() / "settings.sqlite3").read_bytes())
 
     def test_atomic_save_and_legacy_migration(self):
         store.save_team({"team": TEAM, "credentials": {"deepseek": "example-deepseek"}})

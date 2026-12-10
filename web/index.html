@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>E.C.O.-NEXO · V3.0.1</title>
+  <title>E.C.O.-NEXO · V3.0.2</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/gsap.min.js" defer></script>
   <script src="/app.js" defer></script>
@@ -13,7 +13,7 @@
     <div class="scene-content">
       <header class="masthead">
         <h1 class="identity">E.C.O.-NEXO</h1>
-        <span class="binder-version" aria-label="Versión 3.0.1">V3.0.1</span>
+        <span class="binder-version" aria-label="Versión 3.0.2">V3.0.2</span>
         <div class="session">
           <label for="history">Historial</label>
           <select id="history"><option value="">Nuevo encargo</option></select>
@@ -130,12 +130,14 @@
         <div id="team-fields"></div>
       </details>
       <details class="provider-help">
-        <summary>Conexiones de los proveedores</summary>
-        <p>Deja vacío cualquier campo para conservar la conexión actual. También puedes usar la sesión de Codex o Claude Code de este equipo.</p>
-        <label>Codex · clave de API opcional <input id="key-codex" type="password" autocomplete="off"></label>
-        <label>Claude Code · token de suscripción <input id="key-claude" type="password" autocomplete="off"></label>
-        <label>DeepSeek · clave de API <input id="key-deepseek" type="password" autocomplete="off"></label>
-        <label>OpenRouter · clave de API <input id="key-openrouter" type="password" autocomplete="off"></label>
+        <summary>Claves API y conexiones</summary>
+        <p id="credential-location"></p>
+        <label>Codex · clave de API opcional <input id="key-codex" type="password" autocomplete="off" aria-describedby="credential-codex"><small id="credential-codex"></small></label>
+        <label>Claude Code · token de suscripción <input id="key-claude" type="password" autocomplete="off" aria-describedby="credential-claude"><small id="credential-claude"></small></label>
+        <label>DeepSeek · clave de API <input id="key-deepseek" type="password" autocomplete="off" aria-describedby="credential-deepseek"><small id="credential-deepseek"></small></label>
+        <label>OpenRouter · clave de API <input id="key-openrouter" type="password" autocomplete="off" aria-describedby="credential-openrouter"><small id="credential-openrouter"></small></label>
+        <button id="save-credentials" class="plain-button" type="button">Guardar claves</button>
+        <p id="credential-feedback" role="status"></p>
         <p>Codex también admite la sesión de ChatGPT del servicio. Claude admite su sesión existente o un token de suscripción generado con claude setup-token.</p>
       </details>
       <div class="dialog-controls">

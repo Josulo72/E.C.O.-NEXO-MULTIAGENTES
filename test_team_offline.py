@@ -176,8 +176,170 @@ class Tests(unittest.TestCase):
     def test_codex_coord(self):
         self.rotation(0)
 
+    def test_failed_writer_replaced_before_review(self):
+        broken = dict(
+            id="longitudes",
+            kind="work",
+            slot=2,
+            task="Preparar longitudes",
+            after=[],
+            files=["longitudes.py"],
+        )
+        substitute = dict(broken, id="reserva", slot=3, replaces="longitudes")
+        self.planjobs = [
+            jobs()[0],
+            broken,
+            dict(jobs()[2], slot=0, after=["autor", "longitudes"]),
+        ]
+        reviews = []
+
+        def fixture(e, m, c, prompt, append, stop, **options):
+            body, record = prompt.rsplit(
+                "\nObservaciones del servidor y acciones anteriores:\n", 1
+            )
+            trail = json.loads(record)
+            if (
+                "Seguimiento del encargo." in body
+                and "longitudes · puesto 2 · error" in body
+            ):
+                return json.dumps(
+                    dict(
+                        op="delegate",
+                        reason="Activar la reserva para longitudes",
+                        jobs=[substitute],
+                    )
+                )
+            if "Tu tarea: " not in body:
+                return self.fake(e, m, c, prompt, append, stop)
+            task = json.JSONDecoder().raw_decode(body.rsplit("Tu tarea: ", 1)[1])[0]
+            name = task["id"]
+            actions = [item["action"] for item in trail if "action" in item]
+            if name == "longitudes":
+                # The failed draft must not reach the reviewer or the new writer.
+                act = (
+                    dict(op="check", suite="pytest")
+                    if actions
+                    else dict(
+                        op="write",
+                        path="longitudes.py",
+                        expected="absent",
+                        content="fallido",
+                    )
+                )
+            elif name == "reserva":
+                self.assertTrue(options.get("standby"))
+                act = (
+                    dict(op="finish", result="Longitudes correctas")
+                    if actions
+                    else dict(
+                        op="write",
+                        path="longitudes.py",
+                        expected="absent",
+                        content="valido",
+                    )
+                )
+            elif name == "rev":
+                self.assertEqual(task["after"], ["autor", "reserva"])
+                self.assertIn("Longitudes correctas", str(trail))
+                reviews.append(task["revision"])
+                if task["revision"] == 1:
+                    act = dict(
+                        op="finish",
+                        result="Corregir el valor",
+                        verdict="changes_requested",
+                        return_to=["autor"],
+                    )
+                else:
+                    self.assertIn("tres", str(trail))
+                    act = dict(op="finish", result="Entregas correctas", verdict="pass")
+            elif name == "autor" and task["revision"] == 2:
+                if not actions:
+                    act = dict(op="read", path="dato.txt")
+                elif len(actions) == 1:
+                    sha = next(x["observation"]["sha"] for x in trail if "action" in x)
+                    act = dict(
+                        op="write", path="dato.txt", expected=sha, content="tres"
+                    )
+                else:
+                    act = dict(op="finish", result="Valor corregido")
+            else:
+                return self.fake(e, m, c, prompt, append, stop)
+            return json.dumps(act)
+
+        agents = [
+            dict(engine=e, model="", role=str(i), standby=i == 3)
+            for i, e in enumerate(ENG)
+        ]
+        with patch.object(cli_process, "run_cli", side_effect=fixture):
+            rid = self.b.create("Corregir y revisar", self.root, agents)
+            self.b.control.submit(lambda: None).result(timeout=30)
+        run = self.b.get(rid)
+        self.assertEqual(run["phase"], "accepted", (run["error"], run["report"]))
+        self.assertEqual(reviews, [1, 2])
+        self.assertEqual(self.file.read_text(), "tres")
+        self.assertEqual((self.root / "longitudes.py").read_text(), "valido")
+        self.assertTrue(all(a["status"] == "done" for a in run["agents"]))
+        self.assertIn("Tres operaciones no válidas", run["agents"][2]["log"])
+        self.assertIn("Reasignada al puesto 3", run["agents"][2]["log"])
+        with self.b.db() as db:
+            states = dict(
+                db.execute("SELECT job,status FROM team_jobs WHERE run_id=?", (rid,))
+            )
+            self.assertEqual(
+                states,
+                dict(autor="done", longitudes="superseded", rev="done", reserva="done"),
+            )
+
     def test_claude_coord(self):
         self.rotation(1)
+
+    def test_first_failure_without_replacement_keeps_review_pending(self):
+        self.planjobs = [jobs()[0], dict(jobs()[2], after=["autor"])]
+        dispatches = []
+
+        def fixture(e, m, c, prompt, append, stop):
+            body = prompt.split(
+                "\nObservaciones del servidor y acciones anteriores:\n"
+            )[0]
+            if "Seguimiento del encargo." in body:
+                dispatches.append(body)
+            if "Tu tarea: " in body:
+                job = json.JSONDecoder().raw_decode(body.rsplit("Tu tarea: ", 1)[1])[0]
+                self.assertEqual(job["id"], "autor")
+                return json.dumps(dict(op="check", suite="pytest"))
+            return self.fake(e, m, c, prompt, append, stop)
+
+        with patch.object(cli_process, "run_cli", side_effect=fixture):
+            rid, run = self.exchange()
+        self.assertEqual(run["phase"], "partial", run["error"])
+        self.assertEqual(len(dispatches), 1)
+        self.assertIn("No se pueden resolver las dependencias", run["report"])
+        self.assertEqual(self.file.read_bytes(), b"uno\r\n")
+        with self.b.db() as db:
+            states = dict(
+                db.execute("SELECT job,status FROM team_jobs WHERE run_id=?", (rid,))
+            )
+            self.assertEqual(states, dict(autor="error", rev="queued"))
+
+    def test_replacement_preserves_ownership_order_and_independence(self):
+        original = jobs()
+        proposed = dict(original[0], id="reserva", replaces="autor", slot=0)
+        for changes, state in [
+            ({}, "done"),
+            ({"files": []}, "error"),
+            ({"slot": 3}, "error"),
+            ({"after": ["rev"]}, "error"),
+            ({"replaces": None}, "error"),
+        ]:
+            with self.subTest(changes=changes, state=state), self.assertRaises(
+                ValueError
+            ):
+                team_flow.parse_plan(
+                    dict(summary="Reparto", jobs=[dict(proposed, **changes)]),
+                    4,
+                    original,
+                    states={"autor": state},
+                )
 
     def test_deepseek_coord(self):
         self.rotation(2)

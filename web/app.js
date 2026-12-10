@@ -37,7 +37,7 @@ function takeLinkKey() {
   return key;
 }
 const state = {
-  localDesktop: false, picking: false, supportsAttachments: false, attachments: [], readingAttachments: false,
+  credentialStatus: {}, savingCredentials: false, localDesktop: false, picking: false, supportsAttachments: false, attachments: [], readingAttachments: false,
   id: null, run: null, runs: [], engines: [], selectedTab: "brief",
   workspace: localStorage.getItem("contrapunto-workspace") || "",
   team: loadTeam(), providerError: "", authenticated: false, pending: false, expanded: null, request: 0,
@@ -685,7 +685,44 @@ async function detectEngines() {
   render();
 }
 
+function enteredCredentials() {
+  return Object.fromEntries(Object.keys(terminalProviders)
+    .map(id => [id, byId("key-" + id).value.trim()]).filter(([, value]) => value));
+}
+
+function showCredentialStatus() {
+  const place = state.localDesktop ? "este PC" : "el servidor";
+  byId("credential-location").textContent = "Las claves se guardan en " + place + ". Introduce solo las que quieras añadir o cambiar.";
+  for (const id of Object.keys(terminalProviders)) {
+    const status = state.credentialStatus?.[id];
+    byId("credential-" + id).textContent = ({saved: "Guardada", environment: "Configurada en el entorno", empty: "Sin clave guardada"})[status] || "";
+  }
+  byId("save-credentials").disabled = !state.authenticated || state.savingCredentials;
+}
+
+byId("save-credentials").addEventListener("click", async () => {
+  const credentials = enteredCredentials();
+  const feedback = byId("credential-feedback");
+  if (!Object.keys(credentials).length) { feedback.textContent = "Introduce al menos una clave."; return; }
+  if (state.savingCredentials) return;
+  state.savingCredentials = true;
+  showCredentialStatus();
+  try {
+    const result = await api("/api/credentials", credentials);
+    state.credentialStatus = result.credentialStatus;
+    for (const id of Object.keys(credentials)) byId("key-" + id).value = "";
+    feedback.textContent = state.localDesktop ? "Claves guardadas en este PC." : "Claves guardadas en el servidor.";
+    const draft = readTeam(byId("team-form"));
+    await detectEngines();
+    renderTeamFields(draft.map((agent, slot) => agent.engine ? agent : {...agent, engine: state.team[slot].engine, model: state.team[slot].model}));
+  } catch (error) {
+    feedback.textContent = error.message;
+  } finally { state.savingCredentials = false; showCredentialStatus(); }
+});
+
 byId("open-team").addEventListener("click", () => {
+  byId("credential-feedback").textContent = "";
+  showCredentialStatus();
   byId("team-advanced").open = false;
   renderTeamFields(state.team);
   byId("team-dialog").showModal();
@@ -736,15 +773,15 @@ byId("team-form").addEventListener("submit", async event => {
     teamNotice("Escribe la función de cada trabajador.");
     return;
   }
-  const credentials = Object.fromEntries(Object.keys(terminalProviders)
-    .map(id => [id, byId("key-" + id).value.trim()]).filter(([,v]) => v));
+  const credentials = enteredCredentials();
   byId("save-team").disabled = true;
   try {
     await api("/api/team", {team, credentials});
     state.team = team;
+    for (const id of Object.keys(credentials)) state.credentialStatus[id] = "saved";
     for (const id of Object.keys(terminalProviders)) byId("key-" + id).value = "";
     byId("team-dialog").close();
-    notice("Equipo guardado en el servidor.");
+    notice(state.localDesktop ? "Equipo guardado en este PC." : "Equipo guardado en el servidor.");
     await detectEngines();
   } catch (error) {
     if (byId("team-dialog").open) teamNotice(error.message); else notice(error.message, true);
@@ -910,6 +947,7 @@ async function start(key) {
     const config = await api("/api/team");
     state.authenticated = true;
     state.supportsAttachments = config.supportsAttachments === true;
+    state.credentialStatus = config.credentialStatus || {};
     state.localDesktop = config.localDesktop === true;
     if (state.localDesktop) state.workspace = config.selectedFolder || "";
     if (config.team) state.team = config.team;

@@ -5,6 +5,7 @@ import sys
 import re
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from graphlib import CycleError, TopologicalSorter
 import team_journal as journal
 from settings_store import AUTO_ROLE, MODEL
 from team_checks import approved_suites
@@ -43,7 +44,10 @@ DELEGATION = (
 Ejemplo válido para asignar un cambio y su revisión en el mismo reparto:
 {"op":"delegate","reason":"El diagnóstico exige una corrección","jobs":[{"id":"corregir","slot":1,"kind":"work","task":"Corregir el defecto encontrado","after":[],"files":["archivo.txt"],"checks":[]},{"id":"contrastar","slot":2,"kind":"review","task":"Revisar el cambio y probarlo","after":["corregir"],"files":[],"checks":["pytest"]}]}
 Elige nombres nuevos, puestos disponibles, rutas y pruebas del proyecto real. Una tarea de lectura lleva files vacío.
-Puedes usar dependencias anteriores. Para modificar otra vez un archivo ya asignado, devuelve la entrega a su autor."""
+Puedes usar dependencias anteriores. Para modificar otra vez un archivo ya asignado, devuelve la entrega a su autor.
+Si una tarea falla, usa delegate con una tarea nueva y "replaces":"id_fallido". Conserva los archivos,
+el tipo y la revisión independiente. Elige otro puesto disponible, una reserva o tu propio puesto y explica el motivo.
+La sustituta hereda las dependencias y pruebas de la anterior, y sus consumidores esperarán la nueva entrega."""
     + "\n"
     + AUTO_ROLE_GUIDANCE
 )
@@ -97,7 +101,18 @@ def label(value, n):
     return value.strip()
 
 
-def parse_plan(answer, size, existing=(), agents=None):
+def ordered_jobs(jobs):
+    by_id = {j["id"]: j for j in jobs}
+    try:
+        order = TopologicalSorter(
+            {k: j["after"] for k, j in by_id.items()}
+        ).static_order()
+        return [by_id[k] for k in order]
+    except (CycleError, KeyError) as exc:
+        raise ValueError("Dependencias cíclicas o no disponibles.") from exc
+
+
+def parse_plan(answer, size, existing=(), agents=None, states=None):
     if not isinstance(answer, dict):
         raise ValueError("El coordinador no entregó un plan estructurado.")
     summary = label(answer.get("summary"), 6000)
@@ -105,7 +120,14 @@ def parse_plan(answer, size, existing=(), agents=None):
     if not isinstance(jobs, list) or not 1 <= len(jobs) <= 10:
         raise ValueError("El plan debe contener entre una y diez tareas.")
     seen = {j["id"]: j for j in existing}
-    written = {p for j in existing for p in j["files"]}
+    states = states or {}
+    written = {
+        p: j["id"]
+        for j in existing
+        if states.get(j["id"]) != "superseded"
+        for p in j["files"]
+    }
+    replacements = {}
     for raw in jobs:
         if not isinstance(raw, dict):
             raise ValueError("Tarea no válida.")
@@ -132,16 +154,41 @@ def parse_plan(answer, size, existing=(), agents=None):
         if not isinstance(files, list) or len(files) > 12:
             raise ValueError("Lista de archivos no válida.")
         files = [rel(p) for p in files]
-        if len(set(files)) != len(files) or written.intersection(files):
-            raise ValueError("Cada archivo debe tener un único autor en el plan.")
-        if kind == "review" and (
-            files or not deps or any(seen[d]["slot"] == slot for d in deps)
+        source = raw.get("replaces")
+        checks = approved_suites(raw)
+        if source is not None:
+            if (
+                not isinstance(source, str)
+                or states.get(source) != "error"
+                or source in replacements
+            ):
+                raise ValueError("Solo se puede sustituir una vez una tarea en error.")
+            old = seen[source]
+            if kind != old["kind"] or set(files) != set(old["files"]):
+                raise ValueError(
+                    "La sustituta debe conservar el tipo y los archivos de la tarea."
+                )
+            ancestor = old
+            while True:
+                if ancestor["slot"] == slot:
+                    raise ValueError(
+                        "La sustitución requiere un puesto que aún no haya fallado en esta tarea."
+                    )
+                if not ancestor.get("replaces"):
+                    break
+                ancestor = seen[ancestor["replaces"]]
+            deps = list(dict.fromkeys([*old["after"], *deps]))
+            checks = list(dict.fromkeys([*approved_suites(old), *checks]))
+            replacements[source] = j
+        if len(set(files)) != len(files) or any(
+            p in written and written[p] != source for p in files
         ):
+            raise ValueError("Cada archivo debe tener un único autor en el plan.")
+        if kind == "review" and (files or not deps):
             raise ValueError(
                 "La revisión requiere entregas de otros puestos y es de solo lectura."
             )
         check = raw.get("check")
-        checks = approved_suites(raw)
         seen[j] = dict(
             check=check,
             checks=checks,
@@ -152,6 +199,8 @@ def parse_plan(answer, size, existing=(), agents=None):
             after=deps,
             files=files,
         )
+        if source is not None:
+            seen[j]["replaces"] = source
         if agents:
             configured = agents[slot]["role"]
             if configured == AUTO_ROLE:
@@ -169,13 +218,25 @@ def parse_plan(answer, size, existing=(), agents=None):
                 seen[j]["role"] = fallback if assigned == AUTO_ROLE else assigned
             else:
                 seen[j]["role"] = configured
-        written.update(files)
-    for j in seen.values():
+        written.update(dict.fromkeys(files, j))
+    active = {
+        k: dict(v, after=[replacements.get(d, d) for d in v["after"]])
+        for k, v in seen.items()
+        if k not in replacements and states.get(k) != "superseded"
+    }
+    ordered_jobs(active.values())
+    for j in active.values():
+        if j["kind"] == "review" and any(
+            active[d]["slot"] == j["slot"] for d in j["after"]
+        ):
+            raise ValueError(
+                "La revisión requiere entregas de otros puestos y es de solo lectura."
+            )
         if j["files"] and not any(
-            r["kind"] == "review" and j["id"] in r["after"] for r in seen.values()
+            r["kind"] == "review" and j["id"] in r["after"] for r in active.values()
         ):
             raise ValueError("Un cambio carece de revisión independiente.")
-    return summary, list(seen.values())[len(existing) :]
+    return summary, [active[k] for k in list(seen)[len(existing) :]]
 
 
 def plan_text(summary, jobs):
@@ -803,7 +864,7 @@ def completion_gaps(db, rid, brief):
     return output_gaps(brief, files, suites)
 
 
-def extend(act, run, jobs):
+def extend(act, run, jobs, states=None):
     if "jobs" not in act:
         return []
     reason, new = parse_plan(
@@ -811,6 +872,7 @@ def extend(act, run, jobs):
         len(run["agents"]),
         jobs,
         run["agents"],
+        states,
     )
     if not run["autonomous"]:
         raise ValueError("Un encargo anterior conserva el plan que se aprobó.")
@@ -819,6 +881,61 @@ def extend(act, run, jobs):
 
 
 def add_jobs(db, rid, reason, new):
+    replacements = {j["replaces"]: j for j in new if "replaces" in j}
+    if replacements:
+        rows = db.execute(
+            "SELECT status,spec,report FROM team_jobs WHERE run_id=?", (rid,)
+        ).fetchall()
+        reassigned_slots = set()
+        failed_slots = set()
+        for status, spec, report in rows:
+            old = json.loads(spec)
+            name, slot = old["id"], old["slot"]
+            if name in replacements:
+                if status != "error":
+                    raise ValueError(
+                        "La tarea que se quería sustituir ya no está en error."
+                    )
+                db.execute(
+                    "UPDATE team_jobs SET status='superseded' WHERE run_id=? AND job=?",
+                    (rid, name),
+                )
+                db.execute(
+                    "DELETE FROM team_edits WHERE run_id=? AND job=?", (rid, name)
+                )
+                terminal_log(
+                    db,
+                    rid,
+                    slot,
+                    f"[{name}] Reasignada al puesto {replacements[name]['slot']}.\n",
+                )
+                reassigned_slots.add(slot)
+                continue
+            if status == "superseded":
+                continue
+            if status == "error":
+                # Older runs may have marked a consumer failed before it ever ran.
+                if report == "Falta una entrega anterior. Tarea bloqueada.":
+                    db.execute(
+                        "UPDATE team_jobs SET status='queued',report='' WHERE run_id=? AND job=?",
+                        (rid, name),
+                    )
+                else:
+                    failed_slots.add(slot)
+            if any(d in replacements for d in old["after"]):
+                old["after"] = [
+                    replacements[d]["id"] if d in replacements else d
+                    for d in old["after"]
+                ]
+                db.execute(
+                    "UPDATE team_jobs SET spec=? WHERE run_id=? AND job=?",
+                    (journal.encode(old), rid, name),
+                )
+        for slot in reassigned_slots - failed_slots:
+            db.execute(
+                "UPDATE agents SET status='done' WHERE run_id=? AND slot=? AND status='error'",
+                (rid, slot),
+            )
     wake_assigned(db, rid, new)
     db.executemany(
         "INSERT INTO team_jobs(run_id,job,spec) VALUES(?,?,?)",
@@ -839,15 +956,16 @@ def work_cycle(b, rid, stop):
     run = b.get(rid)
     agents = run["agents"]
     with b.db() as db:
-        jobs = [
-            json.loads(r[0])
-            for r in db.execute(
-                "SELECT spec FROM team_jobs WHERE run_id=? ORDER BY rowid", (rid,)
-            )
-        ]
+        entries = db.execute(
+            "SELECT spec,status FROM team_jobs WHERE run_id=? ORDER BY rowid", (rid,)
+        ).fetchall()
+        all_jobs = [json.loads(spec) for spec, _ in entries]
+        jobs = ordered_jobs(
+            j for j, entry in zip(all_jobs, entries) if entry["status"] != "superseded"
+        )
     if not jobs:
         raise ValueError("No hay un plan estructurado que reanudar.")
-    by_id = {j["id"]: j for j in jobs}
+    by_id = {j["id"]: j for j in all_jobs}
 
     def execute(j):
         a = agents[j["slot"]]
@@ -1014,6 +1132,7 @@ def work_cycle(b, rid, stop):
             "SELECT count(*) FROM team_coord_returns WHERE run_id=?", (rid,)
         ).fetchone()[0]
     states = {r["job"]: r["status"] for r in rows}
+    failed = sorted(k for k, state in states.items() if state == "error")
     ledger = "\n".join(
         f'{r["job"]} · puesto {by_id[r["job"]]["slot"]} · {r["status"]} {r["verdict"]} · {r["report"][:1200]}'
         for r in rows
@@ -1034,7 +1153,8 @@ def work_cycle(b, rid, stop):
             kind=kind,
             files=[],
             after=[r["job"] for r in rows if r["status"] == "done"],
-            _session=f'{kind}/{history}/{returns}/{run["instruction_seq"]}',
+            _session=f'{kind}/{history}/{returns}/{run["instruction_seq"]}'
+            + ("/" + ",".join(failed) if failed else ""),
         )
 
     def fresh(db):
@@ -1044,12 +1164,14 @@ def work_cycle(b, rid, stop):
         return not stop.is_set() and seq == run["instruction_seq"]
 
     left = [j for j in jobs if states[j["id"]] == "queued"]
-    if left:
-        if run["autonomous"] and (history or run["instruction_seq"]):
+    if left or failed:
+        if run["autonomous"] and (history or run["instruction_seq"] or failed):
             spec = control("dispatch")
 
             def decision(act):
-                return label(act.get("result"), 6000), extend(act, run, jobs)
+                return label(act.get("result"), 6000), extend(
+                    act, run, all_jobs, states
+                )
 
             with b.db() as db:
                 used = db.execute(
@@ -1089,19 +1211,21 @@ def work_cycle(b, rid, stop):
         wave = []
         slots = set()
         for j in left:
-            if j["slot"] not in slots and all(
-                states[d] in ("done", "error") for d in j["after"]
-            ):
+            if j["slot"] not in slots and all(states[d] == "done" for d in j["after"]):
                 wave.append(j)
                 slots.add(j["slot"])
-        if not wave:
-            raise ValueError("No se pueden resolver las dependencias.")
-        with ThreadPoolExecutor(max_workers=len(wave)) as pool:
-            list(pool.map(execute, wave))
-        return True
+        if wave:
+            with ThreadPoolExecutor(max_workers=len(wave)) as pool:
+                list(pool.map(execute, wave))
+            return True
+        if left:
+            ledger += (
+                "\nNo se pueden resolver las dependencias. Tareas pendientes: "
+                + ", ".join(j["id"] for j in left)
+            )
     if stop.is_set():
         return
-    done = {k: v == "done" for k, v in states.items()}
+    done = {j["id"]: states[j["id"]] == "done" for j in jobs}
     with b.db() as db:
         if not db.execute(
             "UPDATE runs SET phase='synthesis' WHERE id=? AND phase IN ('working','synthesis')",
@@ -1179,9 +1303,14 @@ def work_cycle(b, rid, stop):
 
     def final(act):
         target = act.get("sendback")
-        if target is not None and (not isinstance(target, str) or target not in by_id):
+        new = extend(act, run, all_jobs, states)
+        if target is not None and (
+            not isinstance(target, str)
+            or target not in done
+            or any(j.get("replaces") for j in new)
+        ):
             raise ValueError("Entrega no disponible para devolución.")
-        return label(act.get("result"), 35000), target, extend(act, run, jobs)
+        return label(act.get("result"), 35000), target, new
 
     summary, target, new = chat(
         b,
