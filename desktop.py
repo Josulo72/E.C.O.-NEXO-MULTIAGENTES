@@ -14,7 +14,7 @@ PORT = 8129
 def pick_folder():
     if sys.platform == "darwin":
         script = (
-            'try\nreturn POSIX path of (choose folder with prompt "Elegir carpeta para E.C.O.-NEXO")'
+            'try\nreturn POSIX path of (choose folder with prompt "Elegir carpeta para econexo")'
             '\non error number -128\nreturn ""\nend try'
         )
         return subprocess.check_output(
@@ -30,7 +30,7 @@ def pick_folder():
         return filedialog.askdirectory(
             parent=window,
             mustexist=True,
-            title="Elegir carpeta de trabajo · E.C.O.-NEXO2 v3",
+            title="Elegir carpeta de trabajo · econexo v3",
         )
     finally:
         window.destroy()
@@ -157,7 +157,7 @@ def main():
                 staged.write_bytes(cipher.encrypt(token))
                 staged.replace(ticket)
                 print(
-                    f"E.C.O.-NEXO · {origin}\nMantén la terminal abierta mientras trabajas.",
+                    f"econexo · {origin}\nMantén la terminal abierta mientras trabajas.",
                     flush=True,
                 )
                 if not webbrowser.open(f"{origin}/#{server.key}"):

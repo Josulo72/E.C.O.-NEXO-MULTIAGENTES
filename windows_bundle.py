@@ -5,7 +5,7 @@ from functools import lru_cache
 from zipfile import ZIP_DEFLATED, ZipFile
 
 FILES = (
-    "Abrir E.C.O.-NEXO.cmd",
+    "Abrir econexo.cmd",
     "desktop.py",
     "windows_credentials.py",
     "windows_bundle.py",

@@ -1,10 +1,10 @@
-# E.C.O.-NEXO
+# econexo
 
 Yo quería abrir una web, elegir una carpeta de mi PC y decirle al equipo «este programa ya está empezado, continúa desde aquí». Y si al tocar una cosa rompía otra, quería que el equipo volviese atrás, la arreglase y comprobase otra vez el resultado. Para mí, eso es trabajar de principio a fin.
 
-La tele grande es el orquestador. Las otras tres son los trabajadores. Y la radio de la derecha es donde yo escribo el encargo y veo qué está pasando. Este es el programa que te llevas al descargarlo.
+econexo es mi consola multiagente. La tele grande es el orquestador. Las otras tres son los trabajadores. Y la radio de la derecha es donde yo escribo el encargo y veo qué está pasando. Este es el programa que te llevas al descargarlo.
 
-![E.C.O.-NEXO abierto con la mesa de trabajo, las cuatro terminales y la radio](docs/panel.png)
+![econexo abierto con la mesa de trabajo, las cuatro terminales y la radio](docs/panel.png)
 
 **[Descargar el ZIP](https://github.com/Josulo72/E.C.O.-NEXO-MULTIAGENTES/archive/refs/heads/main.zip)** · **[Ir directamente a la instalación](#cómo-arrancarlo)**
 
@@ -36,7 +36,7 @@ Descarga el ZIP de arriba y **descomprímelo entero**. Elige la fila de tu equip
 
 | Equipo | Qué tienes que hacer |
 | --- | --- |
-| **Windows 10 u 11** | Si te falta Python, instala [Python 3.12 con Tcl/Tk](https://www.python.org/downloads/windows/). Después, doble clic en `Abrir E.C.O.-NEXO.cmd`. |
+| **Windows 10 u 11** | Si te falta Python, instala [Python 3.12 con Tcl/Tk](https://www.python.org/downloads/windows/). Después, doble clic en `Abrir econexo.cmd`. |
 | **macOS** | Si te falta Python, instala [Python 3.12](https://www.python.org/downloads/macos/). Abre una terminal en la carpeta descomprimida y ejecuta `sh abrir.sh`. |
 | **Linux con escritorio** | Necesitas Python 3.10 o posterior, Tk y venv. En Ubuntu o Debian puedes instalarlos con `sudo apt install python3 python3-tk python3-venv`. Desde la carpeta descomprimida ejecuta `sh abrir.sh`. |
 

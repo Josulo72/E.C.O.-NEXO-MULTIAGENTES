@@ -32,7 +32,7 @@ button:disabled, select:disabled { cursor: default; }
   white-space: nowrap;
 }
 
-#eco-nexo2 { min-height: 100svh; }
+#econexo { min-height: 100svh; }
 .scene-content { position: relative; container-type: inline-size; max-width: 2200px; margin: auto; }
 .identity, .session { display: grid; place-items: center; }
 .identity {
@@ -453,7 +453,7 @@ button:disabled, select:disabled { cursor: default; }
 }
 
 @media (max-width: 1049px) {
-  #eco-nexo2 { background: #35302b url('/wall.webp') center top / cover no-repeat fixed; }
+  #econexo { background: #35302b url('/wall.webp') center top / cover no-repeat fixed; }
   .scene-content { max-width: 720px; padding: 16px clamp(10px, 3vw, 26px); }
   .masthead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 14px; }
   .identity, .session {

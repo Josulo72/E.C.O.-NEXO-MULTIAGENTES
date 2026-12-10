@@ -34,7 +34,7 @@ COPY --from=regression-guest /root.cpio.gz /opt/regression-vm/root.cpio.gz
 COPY regression_vm.py regression-init ./
 COPY app.py broker.py cli_process.py provider_api.py team_flow.py team_project.py team_checks.py team_journal.py settings_store.py LICENSE ./
 COPY web/ ./web/
-COPY ["desktop.py", "windows_bundle.py", "windows_credentials.py", "Abrir E.C.O.-NEXO.cmd", "./"]
+COPY ["desktop.py", "windows_bundle.py", "windows_credentials.py", "Abrir econexo.cmd", "./"]
 RUN chmod 0644 app.py broker.py cli_process.py provider_api.py team_flow.py team_project.py team_checks.py team_journal.py settings_store.py LICENSE \
     && chmod -R a+rX web \
     && chmod 0755 web

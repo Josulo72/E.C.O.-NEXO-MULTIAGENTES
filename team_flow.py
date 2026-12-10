@@ -21,7 +21,7 @@ from team_project import (
 
 SCHEMA += journal.SCHEMA
 SCHEMA += """CREATE TABLE IF NOT EXISTS team_apply(run_id INTEGER PRIMARY KEY);"""
-PROTOCOL = """ECONEXO2. Devuelve exactamente un objeto JSON en cada respuesta.
+PROTOCOL = """econexo. Devuelve exactamente un objeto JSON en cada respuesta.
 Usa solo estas herramientas del servidor. No utilices herramientas nativas ni shell.
 Para enumerar: {"op":"list","offset":0}. Para buscar: {"op":"search","text":"cadena","start":0}.
 Para leer: {"op":"read","path":"ruta","offset":0}. Para leer una entrega: {"op":"delivery","id":"id","offset":0}.

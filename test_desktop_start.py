@@ -23,7 +23,7 @@ class DesktopStartup(unittest.TestCase):
             for path in source.glob("*.py"):
                 if not path.name.startswith("test_"):
                     shutil.copy2(path, checkout)
-            for name in ("Abrir E.C.O.-NEXO.cmd", "abrir.sh", "LICENSE"):
+            for name in ("Abrir econexo.cmd", "abrir.sh", "LICENSE"):
                 shutil.copy2(source / name, checkout)
             shutil.copytree(source / "web", checkout / "web")
             home = root / "perfil"
@@ -67,7 +67,7 @@ class DesktopStartup(unittest.TestCase):
             ):
                 env.pop(key, None)
             command = (
-                ["cmd.exe", "/d", "/c", "Abrir E.C.O.-NEXO.cmd"]
+                ["cmd.exe", "/d", "/c", "Abrir econexo.cmd"]
                 if os.name == "nt"
                 else ["sh", "abrir.sh"]
             )

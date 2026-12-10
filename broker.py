@@ -1,4 +1,4 @@
-"""Durable coordination and human approval gates for Contrapunto."""
+"""Durable coordination and human approval gates for econexo."""
 
 import logging
 import sqlite3
