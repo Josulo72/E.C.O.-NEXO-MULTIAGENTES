@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+*.log
+*.sqlite*
+*.db
+*.pem
+*.key
+launcher-ticket*
+browser-session-key
+browser-activation.json
+activated-*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,21 @@
+**
+!Dockerfile
+!LICENSE
+!app.py
+!broker.py
+!cli_process.py
+!provider_api.py
+!web/
+!web/**
+!settings_store.py
+!team_flow.py
+!team_project.py
+!team_checks.py
+!team_journal.py
+!regression-init
+!regression_vm.py
+!desktop.py
+!windows_credentials.py
+!windows_bundle.py
+!Abrir E.C.O.-NEXO.cmd
+!motor.sha256

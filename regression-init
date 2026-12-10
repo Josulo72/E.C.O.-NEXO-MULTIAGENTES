@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/local/bin:/usr/bin:/bin:/sbin
+mount -t devtmpfs devtmpfs /dev
+exec </dev/null >/dev/ttyS0 2>&1
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mkdir -p /project /tmp
+chmod 1777 /tmp
+chmod 600 /dev/ttyS1
+chown 1000:1000 /project
+chmod 644 /payload.tar /command.json
+cd /project
+setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs tar --no-same-owner -xf /payload.tar
+if [ -d /project/python-deps ]; then ln -s /project/python-deps /deps; fi
+cd /project
+ulimit -c 0
+ulimit -f 65536
+rc=0
+setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 CI=true npm_config_cache=/tmp/npm-cache npm_config_audit=false npm_config_fund=false npm_config_offline=true NODE_OPTIONS="--disable-wasm-trap-handler --max-old-space-size=256" /usr/bin/python3 -I -B -c 'import json,os; a=json.load(open("/command.json")); os.execv(a[0],a)' || rc=$?
+printf 'exit=%s\n' "$rc" >/dev/ttyS1
+/bin/busybox poweroff -f
