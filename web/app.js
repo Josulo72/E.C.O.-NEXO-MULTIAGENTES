@@ -290,7 +290,7 @@ function renderAttachments(run) {
   byId("attach").hidden = locked;
   byId("attach").disabled = !state.authenticated || !state.supportsAttachments || state.pending || state.readingAttachments;
   byId("attach").title = state.authenticated && !state.supportsAttachments
-    ? "Reabre econexo con el paquete actualizado para adjuntar documentos."
+    ? "Reabre E.C.O.-NEXO con el paquete actualizado para adjuntar documentos."
     : "Adjuntar documento (.md o .txt)";
   const names = locked ? run?.attachmentNames || [] : state.attachments.map(doc => doc.name);
   const key = JSON.stringify([locked, state.pending || state.readingAttachments, names]);

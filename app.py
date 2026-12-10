@@ -1,4 +1,4 @@
-"""econexo: a local, human-supervised multi-agent console."""
+"""E.C.O.-NEXO: a local, human-supervised multi-agent console."""
 
 import hmac
 import json
@@ -82,7 +82,7 @@ def configured_origin(value):
     except ValueError:
         pass
     raise ValueError(
-        "CONTRAPUNTO_PUBLIC_ORIGIN debe ser una URL HTTPS de econexo, sin ruta."
+        "CONTRAPUNTO_PUBLIC_ORIGIN debe ser una URL HTTPS de E.C.O.-NEXO, sin ruta."
     )
 
 
@@ -362,7 +362,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit(
-                "econexo ya está usando este directorio de datos."
+                "E.C.O.-NEXO ya está usando este directorio de datos."
             ) from None
         port = int(os.environ.get("CONTRAPUNTO_PORT", "8127"))
         with ThreadingHTTPServer((bind, port), Handler) as server:

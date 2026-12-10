@@ -1,4 +1,4 @@
-"""Durable coordination and human approval gates for econexo."""
+"""Durable coordination and human approval gates for E.C.O.-NEXO."""
 
 import logging
 import sqlite3

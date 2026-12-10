@@ -23,7 +23,7 @@ class DesktopStartup(unittest.TestCase):
             for path in source.glob("*.py"):
                 if not path.name.startswith("test_"):
                     shutil.copy2(path, checkout)
-            for name in ("Abrir econexo.cmd", "abrir.sh", "LICENSE"):
+            for name in ("Abrir E.C.O.-NEXO.cmd", "abrir.sh", "LICENSE"):
                 shutil.copy2(source / name, checkout)
             shutil.copytree(source / "web", checkout / "web")
             home = root / "perfil"
@@ -36,7 +36,10 @@ class DesktopStartup(unittest.TestCase):
                 "from pathlib import Path\n"
                 "from http.server import ThreadingHTTPServer\n"
                 "def open_window(url, *args, **kwargs):\n"
-                "    Path(os.environ['TEST_WINDOW']).write_text(url, encoding='ascii')\n"
+                "    destination = Path(os.environ['TEST_WINDOW'])\n"
+                "    complete = destination.with_suffix('.tmp')\n"
+                "    complete.write_text(url, encoding='ascii')\n"
+                "    complete.replace(destination)\n"
                 "    return True\n"
                 "webbrowser.open = open_window\n"
                 "serve = ThreadingHTTPServer.serve_forever\n"
@@ -67,7 +70,7 @@ class DesktopStartup(unittest.TestCase):
             ):
                 env.pop(key, None)
             command = (
-                ["cmd.exe", "/d", "/c", "Abrir econexo.cmd"]
+                ["cmd.exe", "/d", "/c", "Abrir E.C.O.-NEXO.cmd"]
                 if os.name == "nt"
                 else ["sh", "abrir.sh"]
             )
