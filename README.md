@@ -1,53 +1,57 @@
 # E.C.O.-NEXO
 
-Quería poder decirle a un equipo de agentes «continúa este proyecto» y ver qué hacía cada uno. Me cansaba tener que copiar la respuesta de una conversación a otra y hacer yo de mensajero cada vez que algo salía mal. Por eso hice E.C.O.-NEXO.
+Yo quería abrir una web, elegir una carpeta de mi PC y decirle al equipo «este programa ya está empezado, continúa desde aquí». Y si al tocar una cosa rompía otra, quería que el equipo volviese atrás, la arreglase y comprobase otra vez el resultado. Para mí, eso es trabajar de principio a fin.
 
-La mesa de la captura es el programa de verdad. La tele grande es el orquestador. Las otras tres son los trabajadores. En la radio escribes el encargo, adjuntas tus notas si las hay y eliges la carpeta con el dial.
+La tele grande es el orquestador. Las otras tres son los trabajadores. Y la radio de la derecha es donde yo escribo el encargo y veo qué está pasando. Este es el programa que te llevas al descargarlo.
 
-![Panel de E.C.O.-NEXO con el orquestador, los trabajadores y la radio del encargo](docs/panel.png)
+![E.C.O.-NEXO abierto con la mesa de trabajo, las cuatro terminales y la radio](docs/panel.png)
 
-**[Descargar el programa en ZIP](https://github.com/Josulo72/E.C.O.-NEXO-MULTIAGENTES/archive/refs/heads/main.zip)** · **[Cómo arrancarlo](#cómo-arrancarlo)**
+**[Descargar el ZIP](https://github.com/Josulo72/E.C.O.-NEXO-MULTIAGENTES/archive/refs/heads/main.zip)** · **[Ir directamente a la instalación](#cómo-arrancarlo)**
 
-## Un ejemplo que puedes comprobar
+## Dónde la cagamos y cómo lo fuimos arreglando
 
-En una de las pruebas, una función tiene que devolver `2`. La primera entrega devuelve `1`. El revisor detecta el fallo y devuelve el trabajo. El autor corrige la función, se repiten las comprobaciones y el orquestador aplica la versión que devuelve `2`. El archivo de la carpeta de prueba termina con ese cambio.
+**La carpeta existía. La estaba mirando el ordenador equivocado.** Yo pegaba una ruta de mi disco y la web me decía «La carpeta de trabajo no existe». Claro que existía, la tenía delante. Lo que pasaba era que el servidor la estaba buscando en *su* disco. Y a mí de poco me servía tener que subir allí el proyecto o instalar Docker para elegir una carpeta. Lo resolvimos con un pequeño programa que se abre en mi ordenador. Pulso el dial de la radio, sale el selector de carpetas de mi sistema y el equipo trabaja en la que yo elijo. Da igual cómo se llame o dónde la tenga.
 
-Me importaba ese último paso. Si tengo que decirle yo «eso está mal, vuelve a intentarlo» en cada vuelta, sigo haciendo yo de orquestador. Puedes reproducir el recorrido en una carpeta temporal con agentes simulados y sin gastar cuota:
+**En la V2 el orquestador hacía su trabajo. Al pasar a la V3 tocamos algo que ya funcionaba.** Yo elegía «Automática» para que el orquestador decidiera qué función hacía falta y siguiera con el encargo. Si después me tocaba a mí repartir los puestos, ¿para qué quería un orquestador? Lo corregimos. Ahora lee los documentos del encargo, asigna el trabajo que hace falta y mantiene la revisión independiente. Si el revisor devuelve una entrega, el equipo recibe el motivo y puede corregirla sin que yo tenga que hacer de mensajero.
+
+**Había que decidir quién podía encender un trabajador apagado.** Imagina que dejo dos apagados y a mitad del encargo hace falta un segundo trabajador. Me parece bien que el orquestador pueda llamarlo. Ahora bien, la cuenta de pago la manejo yo. Por eso puede activar una reserva con suscripción o probar otro modelo gratuito de OpenRouter si el primero falla. DeepSeek y las demás API de pago las enciendo yo.
+
+**También la cagamos con algo tan pequeño como un botón.** Habíamos hecho una radio antigua y el botón de elegir carpeta parecía pegado a última hora. Le di unas cuantas vueltas hasta caer en algo bastante sencillo: ¿qué hace el dial de una radio? Elige una emisora. Pues aquí elige una carpeta. Lo pusimos abajo, al lado de **Iniciar encargo**, con su aguja roja y el nombre de la carpeta en letras de puntos. Hace exactamente el mismo trabajo, pero ahora sabes dónde tocar y parece parte del aparato. Para mí eso también cuenta.
+
+## Cómo sé que el equipo vuelve atrás
+
+Hay una prueba pequeña que explica mejor lo que yo pedía que cualquier lista de funciones. Una función tiene que devolver `2`. El trabajador entrega una versión que devuelve `1`. El revisor la devuelve, el trabajador la corrige, se repiten las comprobaciones y el archivo termina devolviendo `2`. Entre una entrega y la siguiente nadie tiene que pulsar «continúa».
+
+Puedes repetirla desde la carpeta del programa. Los agentes y el ejecutor de pruebas están simulados en este ejemplo. El encargo sí pasa por el motor y el archivo sí cambia dentro de una carpeta temporal. No gasta cuota.
 
 ```bash
 python -m unittest test_team_e2e.EndToEnd.test_automatic_roles_finish_without_approval
 ```
 
-En macOS y Linux usa `python3`. En este ejemplo también se simula el ejecutor de las suites del proyecto. Sirve para comprobar el circuito completo de devolución y entrega.
+En macOS o Linux usa `python3`.
 
 ## Cómo arrancarlo
 
-Descarga el ZIP y **descomprímelo entero** en una carpeta tuya. El panel se abre en tu navegador y trabaja en tu equipo. Estos lanzadores funcionan sin Docker.
+Descarga el ZIP de arriba y **descomprímelo entero**. Elige la fila de tu equipo. Para abrir el panel no necesitas Docker.
 
-| Tu equipo | Qué hacer |
+| Equipo | Qué tienes que hacer |
 | --- | --- |
-| **Windows 10 u 11** | Instala [Python 3.12 con Tcl/Tk](https://www.python.org/downloads/windows/) si aún no lo tienes. Abre `Abrir E.C.O.-NEXO.cmd` con doble clic. |
-| **macOS** | Instala [Python 3.12](https://www.python.org/downloads/macos/) si lo necesitas. Abre una terminal en la carpeta descomprimida y ejecuta `sh abrir.sh`. |
+| **Windows 10 u 11** | Si te falta Python, instala [Python 3.12 con Tcl/Tk](https://www.python.org/downloads/windows/). Después, doble clic en `Abrir E.C.O.-NEXO.cmd`. |
+| **macOS** | Si te falta Python, instala [Python 3.12](https://www.python.org/downloads/macos/). Abre una terminal en la carpeta descomprimida y ejecuta `sh abrir.sh`. |
 | **Linux con escritorio** | Necesitas Python 3.10 o posterior, Tk y venv. En Ubuntu o Debian puedes instalarlos con `sudo apt install python3 python3-tk python3-venv`. Desde la carpeta descomprimida ejecuta `sh abrir.sh`. |
 
-En macOS y Linux el lanzador instala `cryptography` en un entorno de la propia carpeta si tu Python todavía no lo tiene. En Windows se usa la protección de credenciales de tu usuario. Deja abierta la terminal mientras trabajas. Para volver otro día, abre el mismo lanzador.
+Se abre el navegador. Deja abierta la terminal mientras trabajas. En macOS y Linux, la primera vez puede tardar un poco más mientras instala la biblioteca que protege tus claves.
 
-### Tu primer encargo
+### Qué probaría yo la primera vez
 
-1. Abre **Equipo**. Para empezar con **OpenRouter**, introduce tu propia clave, elige el modelo `openrouter/free` y guarda. También puedes usar DeepSeek con tu clave, o Codex y Claude Code si ya tienes su herramienta instalada y has iniciado sesión en ese ordenador. Los modelos y el consumo dependen de tu cuenta.
-2. Configura el orquestador y al menos un trabajador. Si pides cambios en archivos, deja disponible otro puesto para que pueda revisarlos. En **Automática**, el orquestador asigna las funciones según el encargo.
-3. Pulsa **Elegir carpeta** en el dial. Para la primera prueba elige una carpeta pequeña con algún archivo de texto. Prueba con «Léeme este proyecto y explícame por dónde empezar». El clip admite documentos `.md` y `.txt`.
-4. Pulsa **Iniciar encargo**. En **Plan** verás el reparto y en **Ejecución**, qué ha entregado cada puesto. Puedes abrir las terminales para leer el detalle.
+1. Entra en **Equipo** y conecta un proveedor tuyo. Si usas OpenRouter, puedes empezar con tu clave y `openrouter/free`. Si ya usas Codex o Claude Code en ese ordenador, puedes aprovechar tu sesión. La descarga no lleva mis claves ni mis encargos.
+2. Deja disponible el orquestador y un trabajador. Para un encargo con cambios, deja también un puesto disponible para revisar. Pulsa el dial y elige una carpeta pequeña que conozcas bien.
+3. Pídele algo que puedas comprobar tú mismo. Por ejemplo: «Lee este proyecto y explícame por dónde empieza el programa». Si tienes unas instrucciones en `.md` o `.txt`, engánchalas con el clip y pulsa **Iniciar encargo**. En **Plan** verás el reparto. En **Ejecución**, qué hizo el equipo.
 
-### Cosas con las que me encontré
+Dos detalles para ahorrarte tiempo. Si todas las teles siguen sin proveedor, revisa la conexión en **Equipo**. Y si el encargo exige ejecutar las suites automáticas en aislamiento, esa parte necesita un ejecutor Linux compatible. Puedes abrir el panel y trabajar con archivos en Windows y macOS.
 
-- **La carpeta que veía el servidor no era la de mi PC.** Quería elegir una carpeta cualquiera de mi disco. Por eso el lanzador abre el selector del sistema y la edición de escritorio escucha en la dirección local de tu propio ordenador.
-- **Un trabajador apagado podía hacer falta a mitad del encargo.** El orquestador puede activar una reserva con suscripción o con OpenRouter gratuito. En esta última ruta se exige precio cero y, si un modelo falla, se prueban alternativas gratuitas. DeepSeek y las demás opciones de pago las activa la persona que maneja el equipo.
-- **Que un agente diga «ya está» no basta.** Los cambios se preparan antes de aplicarlos. Si el original ha cambiado mientras el equipo trabajaba, el programa comprueba esa diferencia antes de escribir encima. Las suites automáticas aisladas del proyecto requieren un ejecutor Linux compatible. En Windows o macOS puedes planificar, revisar y trabajar con archivos. Un encargo que exija esas suites necesita ese ejecutor.
-- **Una carpeta local puede contener información privada.** El historial se guarda en tu equipo. Los documentos y fragmentos que el agente necesita para el encargo se envían al proveedor que tú hayas elegido. La descarga viene sin cuentas, claves de proveedores ni encargos míos.
-
-Si el panel abre pero los agentes aparecen sin conexión, entra en **Equipo** y comprueba el proveedor. Si has elegido un CLI, comprueba también que puedes abrirlo desde una terminal de ese ordenador.
+La carpeta y el historial se quedan en tu equipo. Cuando un agente necesita leer un documento o un trozo de código, ese contenido se envía al proveedor que tú hayas elegido. Tenlo presente al elegir la carpeta.
 
 ## Licencia
 
-El código propio de esta edición pública se distribuye bajo la [licencia MIT](LICENSE). La biblioteca de animación GSAP conserva su [licencia original](https://gsap.com/standard-license/). Los nombres y logotipos de los proveedores pertenecen a sus titulares.
+He dejado el código propio de esta edición bajo [licencia MIT](LICENSE). Puedes descargarlo, usarlo y modificarlo conservando el aviso de autoría. GSAP, la biblioteca que mueve las animaciones, conserva su [licencia original](https://gsap.com/standard-license/). Los nombres y logotipos de los proveedores pertenecen a sus titulares.
