@@ -27,6 +27,7 @@ CLAUDE_MODEL_NAMES = {
 }
 # The models requested for this picker, in their desktop display order.
 CODEX_MODEL_NAMES = {
+    "gpt-6.3-astra": "GPT-6.3 Astra",
     "gpt-6.2-sol": "GPT-6.2 Sol",
     "gpt-6.2-astra": "GPT-6.2 Astra",
     "gpt-6.1-terra": "GPT-6.1 Terra",

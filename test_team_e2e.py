@@ -603,6 +603,7 @@ def scenario(ui, order=ENG, isolated=False, restart=True):
             picker = page.locator('[name="model-0"]')
             assert picker.locator("option").all_text_contents() == [
                 "Predeterminado",
+                "GPT-6.3 Astra",
                 "GPT-6.2 Sol",
                 "GPT-6.2 Astra",
                 "GPT-6.1 Terra",
@@ -612,6 +613,8 @@ def scenario(ui, order=ENG, isolated=False, restart=True):
                 "GPT-6 Luna",
                 "GPT-5.6 Luna",
             ]
+            picker.select_option("gpt-6.3-astra")
+            assert picker.input_value() == "gpt-6.3-astra"
             picker.select_option("gpt-6-luna")
             assert "ultra" not in page.locator('[name="effort-0"] option').evaluate_all(
                 "o => o.map(el => el.value)"
