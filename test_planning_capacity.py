@@ -30,11 +30,11 @@ class PlanningCapacity(unittest.TestCase):
             [doc("nota.pdf")],
             [doc("bin.txt", "a\0b")],
             [doc("rep.md"), doc("REP.MD")],
-            [doc("a.md", "a" * 96001)],
-            [doc("a.md", "ñ" * 48000), doc("b.txt", "x" * 4001)],
         ]:
             with self.subTest(case=type(invalid)), self.assertRaises(ValueError):
                 team_project.validate_attachments(invalid)
+        for valid in ([doc("a.md", "a"*96001)], [doc("a.md","ñ"*48000),doc("b.txt","x"*4001)]):
+            self.assertEqual(team_project.validate_attachments(valid), valid)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "nota.md").write_text("contenido del proyecto", encoding="utf-8")

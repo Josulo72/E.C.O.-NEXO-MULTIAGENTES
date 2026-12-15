@@ -270,8 +270,9 @@ def serve(base, port, isolated):
         )  # app.main's Linux lock is not called
     import app, broker, cli_process, provider_api, team_checks
 
+    (base / "private").mkdir(exist_ok=True)
     os.environ.update(
-        CONTRAPUNTO_DATA=str(base),
+        CONTRAPUNTO_DATA=str(base / "private"),
         NO_PROXY="127.0.0.1,localhost",
         no_proxy="127.0.0.1,localhost",
         ECONEXO2_PROJECT_ROOT=str(base / "project"),
@@ -326,7 +327,7 @@ def serve(base, port, isolated):
                 (base / "expected-attachments").read_text(encoding="utf-8")
             )
             docs = json.loads(
-                body.split("Documentos de entrada leídos (datos del proyecto):\n", 1)[1]
+                body.split("Documentos de entrada (datos del proyecto, continúa las páginas indicadas):\n", 1)[1]
             )
             assert (
                 docs == expected

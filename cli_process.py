@@ -65,6 +65,25 @@ def invocation(binary):
     return [binary]
 
 
+def turn_environment(engine, cwd, subscription=False):
+    # Only use the local profile for the user's own CLI authentication.
+    allowed={"PATH","SYSTEMROOT","WINDIR","COMSPEC","PATHEXT","LANG","LC_ALL",
+             "TEMP","TMP","TMPDIR","TERM","NO_COLOR","SSL_CERT_FILE","SSL_CERT_DIR"}
+    if engine in CLIS:
+        allowed.update({"HOME","USERPROFILE","APPDATA","LOCALAPPDATA","XDG_CONFIG_HOME",
+                        "XDG_DATA_HOME","XDG_CACHE_HOME","HOMEDRIVE","HOMEPATH"})
+        allowed.add("CODEX_HOME" if engine=="codex" else "CLAUDE_CONFIG_DIR")
+    env={k:v for k,v in os.environ.items() if k.upper() in allowed}
+    if engine not in CLIS:
+        env.update(HOME=str(cwd), USERPROFILE=str(cwd))
+    if not subscription:
+        value=credential(engine)
+        if value:
+            env[KEYS[engine]]=value
+    env.update(TERM="dumb",NO_COLOR="1",PYTHONIOENCODING="utf-8",PYTHONDONTWRITEBYTECODE="1")
+    return env
+
+
 def subscription_environment():
     env = os.environ.copy()
     for key in (
@@ -169,6 +188,9 @@ def engines():
 
 
 def command(engine, model, effort=""):
+    if (not isinstance(engine,str) or engine not in ENGINES or not isinstance(model,str)
+            or (model and (not MODEL.fullmatch(model) or ".." in model.split("/")))):
+        raise ValueError("Proveedor o modelo no válido.")
     validate_effort(engine, model, effort)
     if engine in API_PROVIDERS:
         spec = API_PROVIDERS[engine]
@@ -387,27 +409,7 @@ def run_cli(engine, model, cwd, prompt, append, stop, *, effort="", standby=Fals
         position = args.index("exec")
         args[position:position] = ["-c", 'forced_login_method="chatgpt"']
     subscription = standby and engine in CLIS
-    environment = subscription_environment() if subscription else os.environ.copy()
-    for key in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID"):
-        environment.pop(key, None)
-    if engine == "claude" and effort:
-        environment.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
-    for key in (
-        *KEYS.values(),
-        "ECONEXO2_PANEL_PASSWORD",
-        "CONTRAPUNTO_TOKEN",
-        "ECONEXO2_CREDENTIAL_KEY",
-        "GITHUB_TOKEN",
-        "GH_TOKEN",
-    ):
-        environment.pop(key, None)
-    if not subscription:
-        value = credential(engine)
-        if value:
-            environment[KEYS[engine]] = value
-    environment["TERM"] = "dumb"
-    environment["NO_COLOR"] = "1"
-    environment["PYTHONIOENCODING"] = "utf-8"
+    environment=turn_environment(engine,cwd,subscription)
     with tempfile.TemporaryFile() as instructions:
         instructions.write(prompt.encode())
         instructions.seek(0)

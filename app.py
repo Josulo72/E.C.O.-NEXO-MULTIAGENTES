@@ -1,5 +1,9 @@
 """E.C.O.-NEXO: a local, human-supervised multi-agent console."""
 
+import base64, codecs, io
+from contextlib import ExitStack
+from tempfile import TemporaryFile
+from team_project import BLOCK, Stream, inspect_stream, blocks_from, canonical_folder
 import hmac
 import json
 import os
@@ -86,6 +90,112 @@ def configured_origin(value):
     )
 
 
+def read_run(stream,size,stack=None,directory=None):
+    """Keep JSON syntax and small fields in memory, spool large strings."""
+    if stack is None:
+        with ExitStack() as local:
+            data=read_run(stream,size,local,directory)
+            if any(isinstance(v,Stream) for d in data.get("attachments",[]) for v in d.values()):
+                raise ValueError("Se necesita un contexto para los adjuntos grandes.")
+            return data
+    directory=directory or Path(__file__).parent
+    metadata=io.StringIO()
+    tokens={}
+    decoder=codecs.getincrementaldecoder("utf-8-sig")()
+    pending=""
+    inside=False
+    spool=None
+    # Match complete JSON escape sequences. Leave a possible surrogate pair
+    # at a block boundary for the following read.
+    token=re.compile(r'[^"\\]+|"|\\(?:u[dD][89aAbB][0-9a-fA-F]{2}\\u[dcDCefEF][0-9a-fA-F]{3}|u[0-9a-fA-F]{4}|["\\/bfnrt])')
+    def write_piece(piece):
+        spool.write(json.loads('"'+piece+'"').encode("utf-8"))
+    while size:
+        block=stream.read(min(size,BLOCK))
+        if not block:
+            raise ValueError("Solicitud incompleta.")
+        size-=len(block)
+        pending+=decoder.decode(block,final=not size)
+        pos=0
+        while pos<len(pending):
+            if not inside:
+                start=pending.find('"',pos)
+                if start<0:
+                    metadata.write(pending[pos:])
+                    pos=len(pending)
+                    break
+                metadata.write(pending[pos:start])
+                inside=True
+                pos=start+1
+            start=pos
+            while pos<len(pending):
+                if size and pending[pos]=='\\' and len(pending)-pos<12:
+                    break
+                m=token.match(pending,pos)
+                if not m:
+                    raise ValueError("Escape JSON no válido.")
+                if pending[pos]=='"':
+                    break
+                pos=m.end()
+            if pos<len(pending) and pending[pos]=='"':
+                if spool is None:
+                    metadata.write('"'+pending[start:pos]+'"')
+                else:
+                    write_piece(pending[start:pos])
+                    key=secrets.token_hex(32)
+                    tokens[key]=spool
+                    metadata.write(json.dumps(key))
+                    spool=None
+                pos+=1
+                inside=False
+            else:
+                if spool is None and pos-start<BLOCK//2:
+                    pos=start
+                else:
+                    if spool is None:
+                        if len(tokens)>=16:
+                            raise ValueError("Se admiten hasta 16 adjuntos.")
+                        spool=stack.enter_context(TemporaryFile(dir=directory))
+                    write_piece(pending[start:pos])
+                break
+        pending=pending[pos:]
+        if metadata.tell()>16*BLOCK:
+            raise ValueError("Metadatos de solicitud excesivos.")
+    if inside or pending:
+        raise ValueError("Solicitud incompleta.")
+    data=json.loads(metadata.getvalue())
+    if not isinstance(data,dict):
+        raise ValueError("Se requiere un objeto JSON.")
+    docs=data.get("attachments",[])
+    if not isinstance(docs,list) or len(docs)>16:
+        raise ValueError("Se admiten hasta 16 adjuntos.")
+    for doc in docs:
+        if not isinstance(doc,dict) or not isinstance(doc.get("name"),str):
+            raise ValueError("Adjunto no válido.")
+        for field in ("content","base64"):
+            key=doc.get(field)
+            if not isinstance(key,str) or key not in tokens:
+                continue
+            f=tokens.pop(key)
+            if field=="base64":
+                binary=stack.enter_context(TemporaryFile(dir=directory))
+                padded=False
+                for piece in blocks_from(f):
+                    if padded:
+                        raise ValueError("Base64 no válido.")
+                    padded=b"=" in piece
+                    binary.write(base64.b64decode(piece,validate=True))
+                f=binary
+            info=inspect_stream(f,doc["name"],lambda f=f:blocks_from(f))
+            if field=="content" and info.encoding=="utf-8":
+                # In a JSON string a leading U+FEFF is part of the payload.
+                info.bom=b""
+            doc[field]=info
+    if tokens:
+        raise ValueError("Solo se permite contenido grande en los adjuntos.")
+    return data
+
+
 def parse_run(data):
     if not isinstance(data, dict):
         raise ValueError("El encargo debe ser un objeto JSON.")
@@ -96,7 +206,7 @@ def parse_run(data):
         raise ValueError("Escribe un encargo de hasta 12.000 caracteres.")
     if not isinstance(workspace, str) or len(workspace) > 1024:
         raise ValueError("La carpeta de trabajo no es válida.")
-    folder = Path(workspace.strip() or ".").expanduser().resolve()
+    folder = canonical_folder(workspace.strip())
     if not folder.is_dir():
         raise ValueError("La carpeta de trabajo no existe.")
     if not isinstance(agents, list) or not 1 <= len(agents) <= 4:
@@ -168,7 +278,8 @@ class Handler(BaseHTTPRequestHandler):
     def send(self, status, data, kind="application/json", *, cookie=None):
         self.send_response(status)
         self.send_header("Content-Type", kind + "; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
+        size = len(data) if isinstance(data,bytes) else data.seek(0,2)
+        self.send_header("Content-Length",str(size))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
@@ -179,7 +290,11 @@ class Handler(BaseHTTPRequestHandler):
         if cookie is not None:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
-        self.wfile.write(data)
+        if isinstance(data,bytes):
+            self.wfile.write(data)
+        else:
+            for part in blocks_from(data):
+                self.wfile.write(part)
 
     def json(self, status, value, *, cookie=None):
         self.send(status, json.dumps(value, ensure_ascii=False).encode(), cookie=cookie)
@@ -255,7 +370,9 @@ class Handler(BaseHTTPRequestHandler):
         elif match := re.fullmatch(
             r"/api/runs/([1-9][0-9]{0,17})/attachments", self.path
         ):
-            self.json(200, self.server.broker.attachments(int(match[1])))
+            with TemporaryFile(dir=self.server.broker.path.parent) as out:
+                self.server.broker.export_attachments(int(match[1]),out)
+                self.send(200,out)
         elif self.path == "/api/runs":
             self.json(200, self.server.broker.recent())
         else:
@@ -276,10 +393,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            limit = 1_000_000 if self.path == "/api/runs" else 100_000
-            if not 0 < size <= limit:
+            if size <= 0 or (self.path != "/api/runs" and size > 100_000):
                 raise ValueError("Tamaño de solicitud inválido.")
-            data = json.loads(self.rfile.read(size))
+            if self.path == "/api/runs":
+                with ExitStack() as stack:
+                    data=read_run(self.rfile,size,stack,self.server.broker.path.parent)
+                    if picker := getattr(self.server,"folder_picker",None):
+                        picker.validate(data.get("workspace"))
+                    run_id=self.server.broker.create(*parse_run(data),attachments=data.get("attachments",[]))
+                self.json(202,{"id":run_id})
+                return
+            data=json.loads(self.rfile.read(size))
             if self.path == "/api/session":
                 password = data.get("password", "") if isinstance(data, dict) else ""
                 expected = self.server.panel_password
@@ -308,16 +432,6 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/team":
                 settings_store.save_team(data)
                 self.json(200, {"ok": True})
-                return
-            if self.path == "/api/runs":
-                if picker := getattr(self.server, "folder_picker", None):
-                    picker.validate(
-                        data.get("workspace") if isinstance(data, dict) else None
-                    )
-                run_id = self.server.broker.create(
-                    *parse_run(data), attachments=data.get("attachments", [])
-                )
-                self.json(202, {"id": run_id})
                 return
             if self.path == "/api/workspace/pick" and (
                 picker := getattr(self.server, "folder_picker", None)
