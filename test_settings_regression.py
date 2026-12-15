@@ -97,6 +97,7 @@ class Checks(unittest.TestCase):
         with server() as port:
             status, _, data = request(port, "/api/team", cookie=cookie)
             flags = data.pop("credentialStatus")
+            self.assertEqual(set(data.pop("limits")), {"brief", "count", "bytes"})
             self.assertEqual(flags["claude"], "saved")
             self.assertEqual(flags["openrouter"], "environment")
             self.assertEqual(

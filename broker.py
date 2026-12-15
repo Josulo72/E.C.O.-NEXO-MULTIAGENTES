@@ -1,4 +1,5 @@
 """Durable coordination and human approval gates for Contrapunto."""
+import eco_limits
 import logging
 import json
 import sqlite3
@@ -206,7 +207,7 @@ class Broker:
             self.control.submit(self.execute_phase,self.plan if phase=="planning" else self.work,run_id,stop)
 
     def instruct(self,run_id,message):
-        message=team_flow.label(message,12000)
+        message=team_flow.label(message,eco_limits.inputs()["brief"])
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             row=db.execute("SELECT phase FROM runs JOIN team_autonomous ON run_id=id WHERE id=?",(run_id,)).fetchone()

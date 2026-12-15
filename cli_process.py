@@ -22,11 +22,12 @@ from settings_store import (
     credential,
     validate_effort,
 )
+import eco_limits
 from provider_api import SPECS as API_PROVIDERS
 
 CLIS = {"codex": "Codex", "claude": "Claude Code"}
 ENGINES = CLIS | {engine: spec["name"] for engine, spec in API_PROVIDERS.items()}
-TURN_TIMEOUT = 240
+TURN_TIMEOUT = eco_limits.turn_timeout()
 AUTH_MESSAGES = {
     "codex": (
         "could not parse your authentication token",
@@ -410,6 +411,8 @@ def run_cli(engine, model, cwd, prompt, append, stop, *, effort="", standby=Fals
         args[position:position] = ["-c", 'forced_login_method="chatgpt"']
     subscription = standby and engine in CLIS
     environment=turn_environment(engine,cwd,subscription)
+    if engine in API_PROVIDERS:
+        environment.update(eco_limits.provider_env(engine,model))
     with tempfile.TemporaryFile() as instructions:
         instructions.write(prompt.encode())
         instructions.seek(0)

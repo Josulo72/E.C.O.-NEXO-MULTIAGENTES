@@ -9,7 +9,7 @@ FILES = (
     "desktop.py",
     "windows_credentials.py",
     "windows_bundle.py",
-    "app.py",
+    "eco_limits.py", "app.py",
     "broker.py",
     "cli_process.py",
     "provider_api.py",

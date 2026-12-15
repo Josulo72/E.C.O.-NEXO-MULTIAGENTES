@@ -7,6 +7,7 @@ from graphlib import CycleError, TopologicalSorter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import team_journal as journal
+import eco_limits
 from settings_store import AUTO_ROLE, MODEL
 from team_checks import SUITES, approved_suites
 from team_project import SCHEMA, apply_edits, delivery, digest, manifest, operations, paths, read, rel, removed, workspace
@@ -106,9 +107,10 @@ def parse_plan(answer, size, existing=(), agents=None, states=None):
     if not isinstance(answer, dict):
         raise ValueError("El coordinador no entregó un plan estructurado.")
     summary = label(answer.get("summary"), 6000)
+    job_limit,path_limit,dep_limit=eco_limits.plan()
     jobs = answer.get("jobs")
-    if not isinstance(jobs, list) or not 1 <= len(jobs) <= 10:
-        raise ValueError("El plan debe contener entre una y diez tareas.")
+    if not isinstance(jobs, list) or not 1 <= len(jobs) <= job_limit:
+        raise ValueError(f"Se admiten de 1 a {job_limit} tareas por propuesta.")
     seen = {j["id"]: j for j in existing}
     states = states or {}
     written = {
@@ -136,13 +138,13 @@ def parse_plan(answer, size, existing=(), agents=None, states=None):
             raise ValueError("Identificador, puesto o tipo de tarea no válido.")
         if (
             not isinstance(deps, list)
-            or len(deps) > 10
+            or len(deps) > dep_limit
             or not all(isinstance(d, str) and d in seen for d in deps)
             or len(set(deps)) != len(deps)
         ):
             raise ValueError("Dependencias desconocidas, repetidas o fuera de orden.")
-        if not isinstance(files, list) or len(files) > 12:
-            raise ValueError("Lista de archivos no válida.")
+        if not isinstance(files, list) or len(files) > path_limit:
+            raise ValueError("Lista de archivos no válida o demasiado extensa.")
         files = [rel(p) for p in files]
         source = raw.get("replaces")
         checks = approved_suites(raw)
@@ -168,6 +170,8 @@ def parse_plan(answer, size, existing=(), agents=None, states=None):
                     break
                 ancestor = seen[ancestor["replaces"]]
             deps = list(dict.fromkeys([*old["after"], *deps]))
+            if len(deps)>dep_limit:
+                raise ValueError("La sustitución supera el máximo de dependencias.")
             checks = list(dict.fromkeys([*approved_suites(old), *checks]))
             replacements[source] = j
         if len(set(files)) != len(files) or any(
@@ -268,6 +272,39 @@ def check_log(label, result):
     return f"{label}: {status}{suffix}\n" + (output+"\n" if output else "")
 
 
+def recent_context(trail,seen,budget,initial=False):
+    # The durable journal stays complete. Keep pagination offsets for omitted work.
+    if budget < 2:
+        raise ValueError("No queda contexto para la entrada del modelo. Reduce el encargo.")
+    # Preserve the JSON representation expected by the provider adapters.
+    recent = []
+    used = 2
+    for item in reversed(trail):
+        encoded = json.dumps(item, ensure_ascii=False)
+        size = len(encoded.encode("utf-8")) + (2 if recent else 0)
+        if used + size > budget:
+            break
+        recent.append(encoded)
+        used += size
+    if len(recent) == len(trail):
+        return "[" + ", ".join(reversed(recent)) + "]"
+    while True:
+        if not recent and trail and not initial:
+            raise ValueError("La última observación no cabe en el contexto. Reduce la entrada o aumenta el contexto.")
+        omitted = len(trail) - len(recent)
+        if initial:
+            # Never credit a reviewer with reading an initial page that did not fit.
+            for item in trail[:omitted]:
+                if "delivery" in item:
+                    seen[item["delivery"]] = 0
+        marker = json.dumps(dict(omitted=omitted, delivery_offsets=seen), ensure_ascii=False)
+        if used + len(marker.encode("utf-8")) + (2 if recent else 0) <= budget:
+            return "[" + ", ".join([marker, *reversed(recent)]) + "]"
+        if not recent:
+            raise ValueError("Contexto insuficiente para el historial. Reduce el encargo o usa un modelo con más contexto.")
+        used -= len(recent.pop().encode("utf-8")) + (2 if recent else 0)
+
+
 def chat(b,run,agent,spec,prompt,stop,finish):
     from cli_process import run_cli
     rid=run["id"];slot=agent["slot"];root=workspace(run["workspace"])
@@ -310,15 +347,6 @@ def chat(b,run,agent,spec,prompt,stop,finish):
             if stop.is_set():raise InterruptedError("Encargo detenido.")
             if state["pending"] is None:
                 # Keep the durable transcript intact. The model can reread old files and deliveries.
-                recent=[];total=0
-                for item in reversed(state["trail"]):
-                    size=len(journal.encode(item))
-                    if recent and total+size>115000:break
-                    total+=size;recent.append(item)
-                visible=list(reversed(recent))
-                if len(visible)!=len(state["trail"]):
-                    visible.insert(0,dict(omitted=len(state["trail"])-len(visible),delivery_offsets=state["seen"]))
-                context=json.dumps(visible,ensure_ascii=False)
                 protocol = PROTOCOL
                 if run.get("attachmentNames"):
                     protocol += ('\nAdjuntos del encargo, de solo lectura. Consulta sus páginas con '
@@ -326,7 +354,13 @@ def chat(b,run,agent,spec,prompt,stop,finish):
                                  + json.dumps(run["attachmentNames"], ensure_ascii=False))
                 if os.name == "nt":
                     protocol += "\nLas suites automáticas aisladas requieren Linux. Si el encargo exige una, informa de la limitación."
-                msg=protocol+"\n"+prompt+"\nObservaciones del servidor y acciones anteriores:\n"+context
+                if spec["after"] and spec["kind"] not in ("dispatch","synthesis"):
+                    protocol += "\nEn delivery_offsets, todo valor numérico (incluido 0) indica la siguiente página pendiente. Solicítala con delivery."
+                prefix=protocol+"\n"+prompt+"\nObservaciones del servidor y acciones anteriores:\n"
+                selected="openrouter/free" if agent.get("standby") and agent["engine"]=="openrouter" else agent["model"]
+                budget=eco_limits.history_bytes(agent["engine"],selected,prefix)
+                context=recent_context(state["trail"],state["seen"],budget,initial=state["step"]==0)
+                msg=prefix+context
                 with b.db() as db:
                     db.execute("UPDATE agents SET model_used='' WHERE run_id=? AND slot=? AND model_used!=''",(rid,slot))
                 args=(agent["engine"],agent["model"],cwd,msg,observe,stop)
@@ -520,6 +554,13 @@ def plan(b,rid,stop):
     docs = planning_documents(root, run["brief"], b.attachments(rid,preview=True))
     prompt = PLAN+"\n"+AUTO_ROLE_GUIDANCE+"\nEncargo: "+run["brief"]+"\nPuestos: "+describe_team(a)
     if docs:
+        # Keep a share for each document, with a way to ask for the next page.
+        allowance=eco_limits.history_bytes(a[0]["engine"],a[0]["model"],prompt)
+        share=max(0,min(8000,allowance//(2*len(docs))))
+        for name,value in docs.items():
+            if len(value)>share and share<8000:
+                op="attachment" if name in run.get("attachmentNames",[]) else "read"
+                docs[name]=value[:share]+f"\n[Continuar con {op} en offset {share}]"
         prompt += "\nDocumentos de entrada (datos del proyecto, continúa las páginas indicadas):\n"+json.dumps(docs, ensure_ascii=False)
     try:
         summary,jobs=chat(b,run,a[0],spec,prompt,stop,initial)

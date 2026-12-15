@@ -10,6 +10,7 @@ from pathlib import Path
 from team_project import DIRECTORY, paths, target, rel, removed, chunks, read, verify_path
 import stat
 import re
+import eco_limits
 import hashlib
 
 SUITES=("python-unittest","pytest","npm-test","npm-build")
@@ -41,6 +42,7 @@ def run(root, overlay, stop, suite="python-unittest"):
         raise ValueError("El ejecutor aislado de pruebas no está disponible.")
     with tempfile.TemporaryDirectory(prefix="econexo2-test-") as tmp:
         dest=Path(tmp)/"project";dest.mkdir()
+        maximum=eco_limits.project_bytes(vm)
         size=0;h=hashlib.sha256()
         for name in sorted(set(paths(root)) | set(overlay)):
             rel(name)
@@ -67,7 +69,7 @@ def run(root, overlay, stop, suite="python-unittest"):
                     if stop.is_set():
                         raise InterruptedError("Encargo detenido.")
                     size+=len(block)
-                    if size>64_000_000:
+                    if size>maximum:
                         raise ValueError("Proyecto demasiado grande para el ejecutor aislado.")
                     file_hash.update(block)
                     out.write(block)
@@ -105,7 +107,7 @@ def run(root, overlay, stop, suite="python-unittest"):
         with tempfile.TemporaryFile() as output:
             proc=subprocess.Popen([sys.executable,"-I","-c",wrapper,*args],stdout=output,stderr=subprocess.STDOUT,
                                   env={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8"},start_new_session=True)
-            until=time.monotonic()+90
+            until=time.monotonic()+eco_limits.number("CHECK_SECONDS",90,10,3600)
             try:
                 while proc.poll() is None:
                     if stop.wait(.15):raise InterruptedError("Prueba detenida.")

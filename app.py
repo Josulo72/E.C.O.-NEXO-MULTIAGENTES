@@ -4,6 +4,7 @@ import base64, codecs, io
 from contextlib import ExitStack
 from tempfile import TemporaryFile
 from team_project import BLOCK, Stream, inspect_stream, blocks_from, canonical_folder
+import eco_limits
 import hmac
 import json
 import os
@@ -99,6 +100,10 @@ def read_run(stream,size,stack=None,directory=None):
                 raise ValueError("Se necesita un contexto para los adjuntos grandes.")
             return data
     directory=directory or Path(__file__).parent
+    limits=eco_limits.inputs(directory)
+    # Allow JSON escapes, including control characters, but cap the wire size.
+    if size > 6*(limits["bytes"]+limits["brief"])+2*1024*1024:
+        raise ValueError("Envío superior a los recursos disponibles.")
     metadata=io.StringIO()
     tokens={}
     decoder=codecs.getincrementaldecoder("utf-8-sig")()
@@ -153,22 +158,29 @@ def read_run(stream,size,stack=None,directory=None):
                     pos=start
                 else:
                     if spool is None:
-                        if len(tokens)>=16:
-                            raise ValueError("Se admiten hasta 16 adjuntos.")
+                        if len(tokens)>=limits["count"]+1:
+                            raise ValueError("Demasiados adjuntos para los recursos disponibles.")
                         spool=stack.enter_context(TemporaryFile(dir=directory))
                     write_piece(pending[start:pos])
                 break
         pending=pending[pos:]
-        if metadata.tell()>16*BLOCK:
+        if metadata.tell()>16*BLOCK+min(limits["bytes"],limits["count"]*BLOCK)+6*limits["brief"]:
             raise ValueError("Metadatos de solicitud excesivos.")
     if inside or pending:
         raise ValueError("Solicitud incompleta.")
     data=json.loads(metadata.getvalue())
     if not isinstance(data,dict):
         raise ValueError("Se requiere un objeto JSON.")
+    brief=data.get("brief")
+    if isinstance(brief,str) and brief in tokens:
+        handle=tokens.pop(brief)
+        handle.seek(0)
+        data["brief"]=handle.read(4*limits["brief"]+1).decode("utf-8")
+        if len(data["brief"])>limits["brief"]:
+            raise ValueError("Encargo demasiado largo.")
     docs=data.get("attachments",[])
-    if not isinstance(docs,list) or len(docs)>16:
-        raise ValueError("Se admiten hasta 16 adjuntos.")
+    if not isinstance(docs,list) or len(docs)>limits["count"]:
+        raise ValueError("Demasiados adjuntos para los recursos disponibles.")
     for doc in docs:
         if not isinstance(doc,dict) or not isinstance(doc.get("name"),str):
             raise ValueError("Adjunto no válido.")
@@ -202,8 +214,8 @@ def parse_run(data):
     brief, workspace, agents = (
         data.get(key) for key in ("brief", "workspace", "agents")
     )
-    if not isinstance(brief, str) or not 1 <= len(brief.strip()) <= 12_000:
-        raise ValueError("Escribe un encargo de hasta 12.000 caracteres.")
+    if not isinstance(brief, str) or not 1 <= len(brief.strip()) <= eco_limits.inputs()["brief"]:
+        raise ValueError("Escribe un encargo no vacío dentro del límite configurado.")
     if not isinstance(workspace, str) or len(workspace) > 1024:
         raise ValueError("La carpeta de trabajo no es válida.")
     folder = canonical_folder(workspace.strip())
@@ -359,7 +371,7 @@ class Handler(BaseHTTPRequestHandler):
 
             self.send(200, bundle(WEB.parent), "application/zip")
         elif self.path == "/api/team":
-            result = {"team": settings_store.get_team(), "supportsAttachments": True, "credentialStatus": settings_store.credential_status()}
+            result = {"team": settings_store.get_team(), "supportsAttachments": True, "limits": eco_limits.inputs(), "credentialStatus": settings_store.credential_status()}
             if picker := getattr(self.server, "folder_picker", None):
                 result.update(localDesktop=True, selectedFolder=picker.selected)
             self.json(200, result)
@@ -393,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if size <= 0 or (self.path != "/api/runs" and size > 100_000):
+            if size <= 0 or (self.path != "/api/runs" and size > (6*eco_limits.inputs()["brief"]+1024 if self.path.endswith("/instruct") else 100_000)):
                 raise ValueError("Tamaño de solicitud inválido.")
             if self.path == "/api/runs":
                 with ExitStack() as stack:

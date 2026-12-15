@@ -17,6 +17,7 @@ const phaseNames = {
   stopped: "Encargo detenido",
   error: "El encargo encontró un error",
 };
+let limits = {brief:12000, count:16, bytes:100000};
 const activePhases = new Set(["planning", "approval", "working", "synthesis"]);
 const tabs = ["brief", "plan", "work"];
 const terminalProviders = {
@@ -845,9 +846,9 @@ function receivePcAttachments(params) {
           event.data.ticket !== ticket) return;
       stop();
       const docs = event.data.docs;
-      if (!Array.isArray(docs) || docs.length > 16 || !docs.every(doc => doc && typeof doc.name === "string" &&
+      if (!Array.isArray(docs) || docs.length > limits.count || !docs.every(doc => doc && typeof doc.name === "string" &&
           /\.(md|txt)$/i.test(doc.name) && typeof doc.content === "string") ||
-          docs.reduce((sum, doc) => sum + new TextEncoder().encode(doc.content).length, 0) > 100000) {
+          docs.reduce((sum, doc) => sum + new TextEncoder().encode(doc.content).length, 0) > limits.bytes) {
         reject(new Error("Vuelve a elegir los adjuntos con el clip del panel local."));
       } else resolve(docs);
     };
@@ -878,12 +879,12 @@ byId("attachment-picker").addEventListener("change", async event => {
     const docs = [...state.attachments];
     const names = new Set(docs.map(doc => doc.name.toLowerCase()));
     let total = docs.reduce((sum, doc) => sum + new TextEncoder().encode(doc.content).length, 0);
-    if (docs.length + files.length > 16) throw new Error("Se admiten hasta 16 documentos adjuntos.");
+    if (docs.length + files.length > limits.count) throw new Error("Se admiten hasta " + limits.count + " documentos adjuntos.");
     for (const file of files) {
       if (!/\.(md|txt)$/i.test(file.name)) throw new Error("Elige archivos .md o .txt.");
       if (names.has(file.name.toLowerCase())) throw new Error("Ya hay un adjunto con el nombre " + file.name + ".");
       total += file.size;
-      if (file.size > 96000 || total > 100000) throw new Error("Máximo 96.000 bytes por adjunto y 100.000 en total.");
+      if (total > limits.bytes) throw new Error("Los adjuntos superan los " + limits.bytes.toLocaleString("es-ES") + " bytes disponibles.");
       const bytes = await file.arrayBuffer();
       let content;
       try { content = new TextDecoder("utf-8", {fatal: true}).decode(bytes); } catch { /* Informar junto al encargo. */ }
@@ -947,6 +948,8 @@ async function start(key) {
     const config = await api("/api/team");
     state.authenticated = true;
     state.supportsAttachments = config.supportsAttachments === true;
+    limits = config.limits || {brief:12000, count:16, bytes:100000};
+    byId("brief").maxLength = limits.brief;
     state.credentialStatus = config.credentialStatus || {};
     state.localDesktop = config.localDesktop === true;
     if (state.localDesktop) state.workspace = config.selectedFolder || "";
@@ -967,7 +970,7 @@ async function start(key) {
       history.replaceState(null, "", location.pathname);
       if (!runs.some(run => activePhases.has(run.phase))) {
         await selectRun(null);
-        if (draft) byId("brief").value = draft.slice(0, 12000);
+        if (draft) byId("brief").value = draft;
         if (params.has("ticket") && !state.supportsAttachments) {
           throw new Error("Reabre el panel con el paquete de Windows actualizado para recibir los adjuntos.");
         }

@@ -1,4 +1,5 @@
 """Shared project operations. Provider identity never grants a tool or a permission."""
+import eco_limits
 import base64
 import codecs
 import itertools
@@ -913,8 +914,10 @@ def base64_parts(encoded):
 
 
 def validate_attachments(documents):
-    if not isinstance(documents, (list, tuple)) or len(documents) > 16:
-        raise ValueError("Se admiten hasta 16 documentos adjuntos.")
+    limits=eco_limits.inputs()
+    remaining=limits["bytes"]
+    if not isinstance(documents, (list, tuple)) or len(documents) > limits["count"]:
+        raise ValueError("Demasiados documentos adjuntos para los recursos disponibles.")
     names = set()
     checked = []
     for document in documents:
@@ -953,6 +956,9 @@ def validate_attachments(documents):
                 content=stream_info(source)
             else:
                 require(classify(raw(content)) == "text")
+        remaining -= content.size if isinstance(content,Stream) else len(raw(content))
+        if remaining < 0:
+            raise ValueError("Los adjuntos superan el espacio o memoria disponibles.")
         checked.append(dict(name=name,content=content))
     return checked
 

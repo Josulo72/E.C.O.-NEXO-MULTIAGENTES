@@ -8,6 +8,7 @@ from threading import Lock
 from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+import eco_limits
 from settings_store import MODEL, validate_effort
 
 SPECS = {
@@ -77,6 +78,7 @@ def openrouter_catalog():
                     "free": model_id.endswith(":free")
                     and _free_pricing(row.get("pricing")),
                 }
+                eco_limits.remember(model_id,row)
             if not models:
                 raise ValueError("El catálogo no contiene identificadores válidos.")
             ordered = sorted(
@@ -160,6 +162,7 @@ def request_completion(engine, model, prompt, effort, on_model, free_only=False)
     if model_id == spec["model"]:
         payload.update(spec["default_request"])
     validate_effort(engine, model, effort)
+    payload["max_tokens"]=eco_limits.output_tokens(engine,model_id,prompt,payload["max_tokens"])
     if effort and engine == "deepseek":
         payload["thinking"] = {"type": "disabled" if effort == "none" else "enabled"}
         if effort != "none":
@@ -180,7 +183,7 @@ def request_completion(engine, model, prompt, effort, on_model, free_only=False)
         method="POST",
     )
     try:
-        with build_opener(RejectRedirects()).open(request, timeout=180) as response:
+        with build_opener(RejectRedirects()).open(request, timeout=eco_limits.api_timeout()) as response:
             data = json.loads(response.read(2_000_000))
     except HTTPError as error:
         if error.code in {404, 408, 422, 429} or error.code >= 500:
